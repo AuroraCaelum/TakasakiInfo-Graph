@@ -1,0 +1,6 @@
+# Every page is open to every crawler, search engines and AI crawlers alike (GPTBot,
+# OAI-SearchBot, ClaudeBot, Claude-SearchBot, PerplexityBot, Google-Extended…).
+User-agent: *
+Allow: /
+
+Sitemap: https://takasakiinfo.auroracaelum.com/sitemap.xml

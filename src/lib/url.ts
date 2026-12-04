@@ -6,7 +6,7 @@
  */
 
 import { DERIVED_RELATIONS, FACT_RELATIONS, MOODS, NODE_TYPES, type NodeType, type Relation } from "../../shared/graph";
-import { SHAREABLE_KEY, sharePath } from "../../shared/share";
+import { MAP_PARAM, SHAREABLE_KEY, sharePath } from "../../shared/share";
 import { parseBpm } from "./audio";
 import { DEFAULT_NAME_LANG, NAME_LANGS, UI_LANGS, type NameLang, type UiLang } from "../i18n";
 import { DEFAULT_FILTERS, type ColorBy, type Tab, type ViewState } from "../view";
@@ -66,7 +66,9 @@ const readable = (q: URLSearchParams) => q.toString().replace(/%3A/g, ":").repla
 /**
  * The link "Copy link" gives: the node's share page (its preview shows the node, see
  * shared/share.ts) with the rest of the view as its query, which the page passes on to the map.
- * `href` is the map's own address with `?n=` already in it.
+ * The query is never empty (MAP_PARAM when nothing else is in it): a share page without one is
+ * the node's own page and doesn't go on to the map. `href` is the map's own address with `?n=`
+ * already in it.
  */
 export function shareUrl(href: string, key: string): string {
   if (!SHAREABLE_KEY.test(key)) return href;
@@ -74,7 +76,7 @@ export function shareUrl(href: string, key: string): string {
   const q = new URLSearchParams(url.search);
   q.delete("n");
   const rest = readable(q);
-  return `${new URL(sharePath(key), new URL(".", url))}${rest ? `?${rest}` : ""}`;
+  return `${new URL(sharePath(key), new URL(".", url))}?${rest || MAP_PARAM}`;
 }
 
 /** Parses a query string over `base`; unknown or malformed values are ignored. */

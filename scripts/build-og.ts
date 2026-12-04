@@ -1,13 +1,17 @@
 /**
- * Link previews: a share page and a card image per node, and the cards of the site's own pages
- * (shared/share.ts says why the pages exist).
+ * Link previews and what search engines read: a page and a card image per node, the cards of the
+ * site's own pages (shared/share.ts says why the pages exist), the sitemap and llms.txt.
  *
  *   npm run og                    # after `npm run data`
  *   npm run og -- --data public/data --out public --cache .cache
  *
  * Writes into the output directory (which Vite copies into the site):
- *   n/<type>/<id>/index.html, og.png   every node
+ *   n/<type>/<id>/index.html, og.png   every node (scripts/lib/node-page.ts)
  *   og/main.png, og/api.png            the map (index.html) and the API reference (api/index.html)
+ *   sitemap.xml, llms.txt              every page; the site for language models (scripts/lib/site-seo.ts)
+ *
+ * The sitemap dates a node page by when what it says last changed: `<cache>/pages.json` keeps
+ * each page's hash and date between builds.
  *
  * Cards are kept in `<cache>/og/` by a hash of everything drawn on them, so a rebuild only draws
  * the cards whose content changed (all of them when the map's layout changed: it is behind every
@@ -16,7 +20,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { access, copyFile, link, mkdir, readdir, rm, unlink, writeFile } from "node:fs/promises";
+import { access, copyFile, link, mkdir, readdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { availableParallelism } from "node:os";
 import path from "node:path";
@@ -24,56 +28,18 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { Worker } from "node:worker_threads";
 
-import type { NodeType } from "../shared/graph";
-import { SHAREABLE_KEY, SITE_URL, sharePath, shareRoot } from "../shared/share";
+import { NODE_TYPES, type Detail, type NodeType } from "../shared/graph";
+import { SHAREABLE_KEY, SITE_URL, sharePath } from "../shared/share";
 import { DICTS } from "../src/i18n";
 import { palette } from "../src/theme";
-import { cardDescription, cardTitle, LABEL, type NodeCard } from "./lib/og-card";
+import { LABEL, type NodeCard } from "./lib/og-card";
 import { loadCardSet } from "./lib/og-cards";
 import {
-  cardMap, HEIGHT, WIDTH, loadFonts, mapBackdrop, projectsBackdrop, renderer, SITE_MAP_SIZE, siteCardElement, type El,
+  cardMap, loadFonts, mapBackdrop, projectsBackdrop, renderer, SITE_MAP_SIZE, siteCardElement, type El,
 } from "./lib/og-render";
 import type { WorkerJob, WorkerResult } from "./lib/og-worker";
-
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-/** The share page: the node's tags for previews, and a redirect to the map for people. */
-function sharePage(c: NodeCard, image: string, color: string): string {
-  const url = `${SITE_URL}${sharePath(c.key)}`;
-  const title = cardTitle(c);
-  const desc = cardDescription(c);
-  const target = `${shareRoot(c.key)}?n=${c.key}`;
-  return `<!doctype html>
-<html lang="ja">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)} – TakasakiInfo</title>
-<meta name="description" content="${esc(desc)}">
-<link rel="canonical" href="${esc(url)}">
-<meta name="theme-color" content="${color}">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="TakasakiInfo">
-<meta property="og:url" content="${esc(url)}">
-<meta property="og:title" content="${esc(title)}">
-<meta property="og:description" content="${esc(desc)}">
-<meta property="og:image" content="${esc(image)}">
-<meta property="og:image:type" content="image/png">
-<meta property="og:image:width" content="${WIDTH}">
-<meta property="og:image:height" content="${HEIGHT}">
-<meta property="og:image:alt" content="${esc(`${c.kind}: ${title}`)}">
-<meta property="og:locale" content="ja_JP">
-<meta property="og:locale:alternate" content="ko_KR">
-<meta property="og:locale:alternate" content="en_US">
-<meta name="twitter:card" content="summary_large_image">
-<script>location.replace(${JSON.stringify(target)} + (location.search ? "&" + location.search.slice(1) : "") + location.hash)</script>
-</head>
-<body>
-<p><a href="${esc(target)}">${esc(title)}</a></p>
-</body>
-</html>
-`;
-}
+import { nodePage } from "./lib/node-page";
+import { API_REFERENCE, datePages, llmsTxt, sitemap, type PageDates } from "./lib/site-seo";
 
 const API_CHIPS = ["Read-only", "REST · JSON", "OpenAPI"];
 const API_TYPES: NodeType[] = ["work", "person", "character", "artist", "release", "concert", "venue"];
@@ -154,13 +120,37 @@ async function main() {
   const missing = todo.length ? await drawInWorkers(todo, dataDir, fontDir) : new Map<string, Set<string>>();
   let drawn = todo.length;
 
+  // every node's detail, for its page
+  const details = new Map<string, Detail>();
+  for (const t of NODE_TYPES) {
+    const file = path.join(dataDir, `detail/${t}.json`);
+    if (!(await exists(file))) continue;
+    for (const [k, d] of Object.entries(JSON.parse(await readFile(file, "utf8")) as Record<string, Detail>)) details.set(k, d);
+  }
+
+  const { dbLastUpdate } = graph.meta;
+  const pageHashes: { key: string; hash: string }[] = [];
   for (const { key, card, hash } of pages) {
     const dir = path.join(outDir, sharePath(key));
     await place(hash, path.join(dir, "og.png"));
     // the hash in the image URL makes previews that cache by URL pick up a changed card
     const image = `${SITE_URL}${sharePath(key)}og.png?v=${hash.slice(0, 10)}`;
-    await writeFile(path.join(dir, "index.html"), sharePage(card, image, P.type[card.type]), "utf8");
+    const page = nodePage({ card, node: set.ix.nodes.get(key)!, ix: set.ix, detail: details.get(key), image, color: P.type[card.type], dbLastUpdate });
+    await writeFile(path.join(dir, "index.html"), page.html, "utf8");
+    pageHashes.push({ key, hash: page.hash });
   }
+
+  // the sitemap, each node page dated by when it last changed; and llms.txt
+  const datesFile = path.join(path.resolve(values.cache!), "pages.json");
+  const prevDates = (await exists(datesFile)) ? JSON.parse(await readFile(datesFile, "utf8")) as PageDates : {};
+  const dates = datePages(prevDates, pageHashes, dbLastUpdate.slice(0, 10));
+  await writeFile(datesFile, JSON.stringify(dates), "utf8");
+  await writeFile(path.join(outDir, "sitemap.xml"), sitemap([
+    { url: SITE_URL, lastmod: dbLastUpdate.slice(0, 10) },
+    { url: API_REFERENCE },
+    ...pageHashes.map(({ key }) => ({ url: `${SITE_URL}${sharePath(key)}`, lastmod: dates[key].lastmod })),
+  ]), "utf8");
+  await writeFile(path.join(outDir, "llms.txt"), llmsTxt(graph), "utf8");
 
   // the site's own cards, here
   const draw = renderer(fonts);
@@ -207,7 +197,7 @@ async function main() {
   for (const [ch, where] of [...missing, ...draw.missing]) {
     console.warn(`warning: no font has U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")} ${JSON.stringify(ch)} (${[...where].slice(0, 3).join(", ")})`);
   }
-  console.log(`${pages.length} share pages, ${used.size} cards (${drawn} drawn, ${used.size - drawn} from cache, ${pruned} pruned) → ${outDir} in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  console.log(`${pages.length} node pages, sitemap.xml, llms.txt, ${used.size} cards (${drawn} drawn, ${used.size - drawn} from cache, ${pruned} pruned) → ${outDir} in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 }
 
 main().catch((err: unknown) => {

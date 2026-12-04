@@ -1,0 +1,5 @@
+# Headers Cloudflare adds to the static assets (wrangler.jsonc).
+
+# Vite's bundles have their content hash in the name: they never change at the same URL.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
