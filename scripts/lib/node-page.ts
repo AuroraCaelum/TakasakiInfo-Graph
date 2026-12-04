@@ -315,6 +315,21 @@ function linkItem(from: string, n: GNode): string {
   return `<li><a href="${esc(shareRoot(from) + sharePath(n.k))}">${esc(first)}</a>${rest.length ? ` <span class="alt">${esc(rest.join(" / "))}</span>` : ""}${date}</li>`;
 }
 
+/** The Google Tag Manager container, the same as on the map and the API reference (index.html, api/index.html). */
+export const GTM_ID = "GTM-KHFHDHMP";
+
+/** What the page tells Analytics about itself, before the tag loads: GTM reads it as data layer variables. */
+export function nodeLayer(n: GNode): Record<string, string> {
+  return { page_type: "node", node_type: n.t, node_key: n.k };
+}
+
+/** Script that pushes `layer` and loads the Google tag, as index.html does (it defines `gtag`, sends `js`). */
+function googleTag(layer: Record<string, string>): string {
+  return `var w=window,d=document;w.dataLayer=w.dataLayer||[];w.dataLayer.push(${JSON.stringify(layer).replace(/</g, "\\u003c")});`
+    + `w.gtag=function(){w.dataLayer.push(arguments)};w.gtag("js",new Date());`
+    + `var s=d.createElement("script");s.async=true;s.src="https://www.googletagmanager.com/gtm.js?id=${GTM_ID}";d.head.appendChild(s);`;
+}
+
 export interface NodePage {
   html: string;
   /** a hash of what the page says (not its card image), for the sitemap's dates */
@@ -400,8 +415,11 @@ ${links}
 </main>`;
   const hash = createHash("sha256").update(title).update(desc).update(body).update(JSON.stringify(schema["@graph"][1])).digest("hex").slice(0, 16);
 
-  // the map's links have a query: on to the map with it, as share links always went (MAP_PARAM only marks one)
-  const redirect = `(function(){var q=location.search.slice(1).split("&").filter(function(p){return p&&p!==${JSON.stringify(MAP_PARAM)}&&p.indexOf(${JSON.stringify(`${MAP_PARAM}=`)})!==0});if(location.search)location.replace(${JSON.stringify(target)}+(q.length?"&"+q.join("&"):"")+location.hash)})()`;
+  // the map's links have a query: on to the map with it, as share links always went (MAP_PARAM only marks one).
+  // Only a visit that stays loads the Google tag, so one that goes on is counted once, by the map.
+  const redirect = `(function(){var q=location.search.slice(1).split("&").filter(function(p){return p&&p!==${JSON.stringify(MAP_PARAM)}&&p.indexOf(${JSON.stringify(`${MAP_PARAM}=`)})!==0});`
+    + `if(location.search){location.replace(${JSON.stringify(target)}+(q.length?"&"+q.join("&"):"")+location.hash);return}`
+    + `${googleTag(nodeLayer(n))}})()`;
 
   const html = `<!doctype html>
 <html lang="ja">
