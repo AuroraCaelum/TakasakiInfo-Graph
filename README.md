@@ -30,7 +30,7 @@
 - Every entity of the database is a node: projects, artists, characters, people, songs, releases, concerts, venues and cities, about 3,800 in all. Every relation is a link: credits, singing, lineups, casting, tracks, setlists and venues, about 22,000.
 - The layout is computed when the site is built, so the same map opens at once on every visit.
 - Pick a node to read everything the database knows about it, with sources: names in every language, credits, recordings, editions, setlists, and how central it is.
-- It is a static site on GitHub Pages; the data comes from the TakasakiInfo CDN.
+- It is a static site on Cloudflare (Workers static assets); the data comes from the TakasakiInfo CDN.
 
 ## Features
 
@@ -65,7 +65,7 @@
 
 <br>
 
-Preview crawlers don't run JavaScript, and GitHub Pages sends the same `index.html` for every `?n=` link. So the build writes a share page for every node at `/n/<type>/<id>/`, with the node's Open Graph tags and a 1200×630 card (`og.png`), and the page sends people on to the map with the rest of its query. **Copy link** copies that page.
+Preview crawlers don't run JavaScript, and a static host sends the same `index.html` for every `?n=` link. So the build writes a share page for every node at `/n/<type>/<id>/`, with the node's Open Graph tags and a 1200×630 card (`og.png`), and the page sends people on to the map with the rest of its query. **Copy link** copies that page.
 
 - **Node cards**: on the right, the whole map in faint gray, moved so the node always sits in the same place, with its own links and neighbours in their type colors. On the left, the type, the Japanese name large with the Korean and romanized names under it, facts (a song's artist, date, length/key/BPM; a tour's dates and venues; a character's CV, units and birthday), and the projects. Every label is in Japanese · Korean · English. Counts go into the preview text.
 - **The map** (`/`) and **the API reference** (`/api/`) have cards of their own: the whole map with each project in its color, and the most central node of each type with its links.
@@ -236,7 +236,7 @@ public/data/ ──(npm run og)──▶ public/n/<type>/<id>/index.html, og.png
 
 ## Deployment
 
-The site is deployed to GitHub Pages by `.github/workflows/deploy.yml` (Settings → Pages → Source: **GitHub Actions**): tests, data, cards, bundle, deploy.
+The site is deployed to Cloudflare by `.github/workflows/deploy.yml`: tests, data, cards, bundle, then `wrangler deploy` of `dist/` as a Worker with static assets only ([wrangler.jsonc](wrangler.jsonc)), on the site's domain. It needs two repository secrets: `CLOUDFLARE_API_TOKEN` (the *Edit Cloudflare Workers* template) and `CLOUDFLARE_ACCOUNT_ID`. A path with no file gets `404.html` with status 404.
 
 - A push to `main` always deploys.
 - Every day at 06:17 KST the workflow compares the CDN's `version.json` with the live site's `data/meta.json`, and rebuilds only when the data has changed.

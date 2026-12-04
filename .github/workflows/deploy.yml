@@ -1,9 +1,13 @@
 name: deploy
 
 # Builds the graph data from the TakasakiInfo v1 files on the CDN and publishes the site to
-# GitHub Pages. Pushes and manual runs always deploy; the daily run deploys only when the
-# data version on the CDN differs from the one on the live site. TakasakiInfo can also trigger
-# a run right after its own deploy with a repository_dispatch of type `takasaki-data-updated`.
+# Cloudflare (a Worker with static assets, wrangler.jsonc). Pushes and manual runs always deploy;
+# the daily run deploys only when the data version on the CDN differs from the one on the live
+# site. TakasakiInfo can also trigger a run right after its own deploy with a
+# repository_dispatch of type `takasaki-data-updated`.
+#
+# Secrets: CLOUDFLARE_API_TOKEN (the "Edit Cloudflare Workers" template: Workers scripts, and
+# Workers routes and DNS on the zone, for the custom domain) and CLOUDFLARE_ACCOUNT_ID.
 
 on:
   push:
@@ -16,15 +20,14 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: deploy
   cancel-in-progress: false
 
 env:
   TAKASAKI_V1: https://takasakiinfo-api.auroracaelum.com/data/v1/
+  SITE: https://takasakiinfo.auroracaelum.com
 
 jobs:
   check:
@@ -32,12 +35,9 @@ jobs:
     outputs:
       build: ${{ steps.compare.outputs.build }}
     steps:
-      - id: pages
-        uses: actions/configure-pages@v5
       - id: compare
         env:
           EVENT: ${{ github.event_name }}
-          SITE: ${{ steps.pages.outputs.base_url }}
         run: |
           latest=$(curl -fsSL "${TAKASAKI_V1%/v1/}/version.json" | jq -r '"\(.sha) \(.dbLastUpdate)"')
           live=$(curl -fsSL "$SITE/data/meta.json" | jq -r '"\(.sha) \(.dbLastUpdate)"' || echo "none")
@@ -49,10 +49,13 @@ jobs:
             echo "build=false" >> "$GITHUB_OUTPUT"
           fi
 
-  build:
+  deploy:
     needs: check
     if: needs.check.outputs.build == 'true'
     runs-on: ubuntu-latest
+    environment:
+      name: cloudflare
+      url: ${{ env.SITE }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -61,23 +64,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      # fonts and share cards from the last run: only cards whose content changed are drawn again
+      # fonts, share cards and page dates from the last run: only cards whose content changed are drawn again
       - uses: actions/cache@v4
         with:
           path: .cache
           key: og-${{ github.run_id }}
           restore-keys: og-
-      - run: npm run build # data from the CDN, share pages and cards, then typecheck and bundle
-      - uses: actions/upload-pages-artifact@v3
+      - run: npm run build # data from the CDN, node pages and cards, then typecheck and bundle
+      - uses: cloudflare/wrangler-action@v4
         with:
-          path: dist
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.171.0"
+          command: deploy

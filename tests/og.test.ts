@@ -152,6 +152,13 @@ describe("site", () => {
     expect(llmsTxt(graph)).toContain(`- [アルファ / 알파 / Alpha](${SITE_URL}n/project/alpha/)`);
   });
 
+  it("answers a missing path with a 404 page that isn't indexed and links home from any depth", () => {
+    const html = readFileSync(new URL("../public/404.html", import.meta.url), "utf8");
+    expect(html).toContain(`<meta name="robots" content="noindex">`);
+    expect(html).toContain(`<a href="/">`);
+    expect(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8")).toMatch(/"not_found_handling": "404-page"/);
+  });
+
   it("has the placeholders the build fills in the map's page", () => {
     const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
     expect(html).toContain(`<div id="root"><!--site:static--></div>`);

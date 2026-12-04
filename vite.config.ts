@@ -29,7 +29,7 @@ function siteSummary(): Plugin {
 }
 
 // `base: "./"` keeps every asset and data URL relative, so the site works at any path
-// (GitHub Pages serves it under /<repository>/).
+// (a node page's links into the map are relative too).
 export default defineConfig({
   base: "./",
   plugins: [react(), siteSummary()],

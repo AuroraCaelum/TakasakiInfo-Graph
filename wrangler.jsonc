@@ -1,0 +1,19 @@
+// The site on Cloudflare: a Worker with static assets only, no script, so every request is a
+// static one (free and unlimited). `npm run build` makes dist/; .github/workflows/deploy.yml
+// uploads it with `wrangler deploy`.
+{
+  "name": "takasakiinfo-graph",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // a path with no file gets the nearest 404.html with status 404, never the map's index.html
+    // with 200 (that would put a copy of the front page at every mistyped address)
+    "not_found_handling": "404-page",
+    // n/work/x → n/work/x/, n/work/x/index.html → n/work/x/
+    "html_handling": "auto-trailing-slash"
+  },
+  // the site's own domain (the zone is on Cloudflare); the deploy creates its DNS record, proxied
+  "routes": [{ "pattern": "takasakiinfo.auroracaelum.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}
