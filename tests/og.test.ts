@@ -6,7 +6,7 @@ import type { ConcertDetail } from "../shared/graph";
 import { SHAREABLE_KEY, SITE_URL, sharePath, shareRoot } from "../shared/share";
 import { analyze } from "../scripts/lib/analyze";
 import { buildGraph } from "../scripts/lib/build-graph";
-import { apiUrl, externalLinks, linkGroups, nodePage, nodeSchema, pageTitle } from "../scripts/lib/node-page";
+import { apiUrl, externalLinks, GTM_ID, linkGroups, nodePage, nodeSchema, pageTitle } from "../scripts/lib/node-page";
 import { birthdayText, cardDescription, cardIndex, cardTitle, nodeCard, tri } from "../scripts/lib/og-card";
 import { datePages, llmsTxt, siteSchema, siteStatic, sitemap } from "../scripts/lib/site-seo";
 import { shareUrl } from "../src/lib/url";
@@ -98,17 +98,35 @@ describe("node pages", () => {
     expect(pageTitle(ix.nodes.get("city:tokyo")!, card("city:tokyo"))).toMatch(/ – 都市 · 도시 · City \| TakasakiInfo$/);
   });
 
+  /** Runs the page's head script in a fake browser: where it went, what it pushed, what it loaded. */
+  const visit = (k: string, search: string) => {
+    const script = page(k).html.match(/<script>(.*?)<\/script>/)![1];
+    const out = { to: null as string | null, layer: [] as unknown[], loaded: [] as string[] };
+    const window: { dataLayer?: unknown[] } = {};
+    const document = { createElement: () => ({}), head: { appendChild: (el: { src: string }) => out.loaded.push(el.src) } };
+    new Function("location", "window", "document", script)({ search, hash: "", replace: (u: string) => { out.to = u; } }, window, document);
+    out.layer = window.dataLayer ?? [];
+    return out;
+  };
+
   it("goes on to the map only with a query, leaving out the marker", () => {
-    const { html } = page("city:tokyo");
-    const script = html.match(/<script>(.*?)<\/script>/)![1];
-    const run = (search: string) => {
-      let to: string | null = null;
-      new Function("location", script)({ search, hash: "", replace: (u: string) => { to = u; } });
-      return to;
-    };
-    expect(run("")).toBeNull();
-    expect(run("?map")).toBe("../../../?n=city:tokyo");
-    expect(run("?tab=related&p=alpha")).toBe("../../../?n=city:tokyo&tab=related&p=alpha");
+    expect(visit("city:tokyo", "").to).toBeNull();
+    expect(visit("city:tokyo", "?map").to).toBe("../../../?n=city:tokyo");
+    expect(visit("city:tokyo", "?tab=related&p=alpha").to).toBe("../../../?n=city:tokyo&tab=related&p=alpha");
+  });
+
+  it("loads the Google tag only on a visit that stays, after saying which node the page is", () => {
+    const stays = visit("work:alpha/w1", "");
+    expect(stays.loaded).toEqual([`https://www.googletagmanager.com/gtm.js?id=${GTM_ID}`]);
+    expect(stays.layer[0]).toEqual({ page_type: "node", node_type: "work", node_key: "work:alpha/w1" });
+    // a link from the map goes on, and the map counts it
+    const goes = visit("work:alpha/w1", "?map");
+    expect(goes.loaded).toEqual([]);
+    expect(goes.layer).toEqual([]);
+    // the same container as the map's and the API reference's
+    for (const file of ["index.html", "api/index.html"]) {
+      expect(readFileSync(new URL(`../${file}`, import.meta.url), "utf8")).toContain(`gtm.js?id=${GTM_ID}`);
+    }
   });
 
   it("describes the node as schema.org, linked nodes by their pages", () => {
