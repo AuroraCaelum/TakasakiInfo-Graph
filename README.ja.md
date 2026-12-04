@@ -58,6 +58,7 @@
 
 - **リンク**：選んだノード、タブ、フィルター、日付が URL に入ります（[パラメーター](#url-parameters)）。
 - **リンクプレビュー**：KakaoTalk・Discord・X・Slack にリンクを貼ると、そのノードのカードが表示されます。種類、名前、主な情報、マップ上の位置がわかります。
+- **検索**：ノードごとに専用のページ（`n/<type>/<id>/`）があり、名前・情報・つながりを通常の HTML と schema.org JSON-LD で載せています。検索エンジンや AI クローラーが読めるように、[sitemap.xml](https://takasakiinfo.auroracaelum.com/sitemap.xml) にすべて載せ、[llms.txt](https://takasakiinfo.auroracaelum.com/llms.txt) で言語モデル向けにサイトを紹介しています。マップでコピーしたリンクはマップで開き、クエリのない同じアドレスはマップへのリンク付きでそのページに留まります。
 
 <details>
 <summary>プレビューの仕組み</summary>

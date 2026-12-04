@@ -58,6 +58,7 @@
 
 - **링크**: 선택한 노드, 탭, 필터, 날짜가 URL에 담깁니다([매개변수](#url-parameters)).
 - **링크 미리보기**: 카카오톡·디스코드·X·슬랙에 링크를 붙이면 그 노드의 카드가 뜹니다. 종류, 이름, 주요 정보, 지도에서의 위치를 보여줍니다.
+- **검색**: 노드마다 자기 페이지(`n/<type>/<id>/`)가 있어 이름, 정보, 연결이 일반 HTML과 schema.org JSON-LD로 들어 있습니다. 검색엔진과 AI 크롤러가 읽을 수 있고, [sitemap.xml](https://takasakiinfo.auroracaelum.com/sitemap.xml)에 모두 실려 있으며, [llms.txt](https://takasakiinfo.auroracaelum.com/llms.txt)가 언어 모델에게 사이트를 소개합니다. 지도에서 복사한 링크는 지도로 열리고, 쿼리 없는 같은 주소는 지도로 가는 링크와 함께 그 페이지에 머뭅니다.
 
 <details>
 <summary>미리보기가 동작하는 방식</summary>

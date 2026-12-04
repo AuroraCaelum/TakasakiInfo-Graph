@@ -58,6 +58,7 @@
 
 - **Links**: the node, tab, filters and date are in the URL ([parameters](#url-parameters)).
 - **Link previews**: a link pasted into KakaoTalk, Discord, X or Slack shows a card of the node: its type, its names, a few facts, and where it is on the map.
+- **Search**: every node has a page of its own (`n/<type>/<id>/`) with its names, facts and links in plain HTML and schema.org JSON-LD, so search engines and AI crawlers can read it. They are listed in [sitemap.xml](https://takasakiinfo.auroracaelum.com/sitemap.xml), and [llms.txt](https://takasakiinfo.auroracaelum.com/llms.txt) describes the site for language models. A link copied in the map opens the map; the same page without a query stays, with a link into the map.
 
 <details>
 <summary>How the previews work</summary>
